@@ -1,0 +1,16 @@
+# 本机数据库与中间产物：不进公开仓库（体积大、且含本机路径信息）
+market.db
+market.db-wal
+market.db-shm
+*.log
+*.tmp
+__pycache__/
+*.pyc
+_probe*.py
+_msgs_extract.txt
+_share_index.html
+conversation-data.json
+data.js.demo_backup
+
+# 说明：metrics.json / backtest.json 是量化结果的可复核原件，需要提交，
+# 这样别人（或将来的自己）能核对 data.js 里的数字不是编的。
