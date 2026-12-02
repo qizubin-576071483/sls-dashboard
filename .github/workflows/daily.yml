@@ -48,7 +48,7 @@ jobs:
       - name: 安装依赖（锁定版本，避免接口改名）
         run: |
           python -m pip install --upgrade pip
-          pip install -q "akshare==1.20.73" "pandas==3.1.2" "requests==2.34.2"
+          pip install -q -r requirements.txt
 
       - name: 量化结果完整性检查（本机产物，CI 只保留不重算）
         run: |
