@@ -459,14 +459,14 @@ footer{margin-top:26px;padding-top:16px;border-top:1px solid var(--line);font-si
         1. 浏览器直接打开 <code>index.html</code><!--pnid:jWgyB8wVWU4KPeW5AOzmLX-->（离线可用，无需服务器）。<br><!--pnid:hHHgtzrQ06pqwQbYpDbdcB-->
         2. 收盘后本地跑 <code>python refresh.py --live</code><!--pnid:QgT2R0gFLKN7OyKnApK0mf-->：拉涨停/跌停/炸板/昨日涨停池 → <b style="color:var(--txt)"><!--pnid:yLNOVG792EoK07Wc5Y27iP-->按代码去重</b><!--pnid:V4dSQXtA2UObcgyxDAKGwG--> → 算指标 → 重写 <code>data.js</code><!--pnid:yZkiO9YTp4JPghk8vAId9I-->。<br><!--pnid:8zhRo6T1DVoWfWWZWsG5BC-->
         3. 刷新网页即可看到新数据。拉不到接口时脚本会报错并保留旧文件，不会用估算值填充。<br><!--pnid:7IwYADUMlcH6JJacPAnVSw-->
-        4. 题材/角色/分歧三项目前是演示结构，需接入板块成分与分钟数据后才能从数据算出，脚本中会明确打印「未实现」。<br><!--pnid:Qh6xd0671j57qYPowWbnwG-->
-        5. 若要每天自动刷新，可配一个收盘后定时任务；若要在线访问，可把该目录发布为静态应用。
+        4. <b style="color:var(--txt)">题材、龙头、连板梯队已由当日涨停池真实重算</b>（按「所属行业」聚合 + 连板数排序，随每次刷新/CI 日更）；口径是行业方向，<b>不是概念成分映射</b>。分歧打分、中军独立管线、L2 竞价、次日计划仍是演示结构。<br><!--pnid:Qh6xd0671j57qYPowWbnwG-->
+        5. 每天自动刷新由 GitHub Actions 完成（收盘后抓四池并重算题材/龙头）；在线地址为 GitHub Pages。
       </div>
     </div>
   </div>
 
   <footer><!--pnid:3AKJAWyBiWs96oRTT9DHXl-->
-    本页为量化框架与统计口径的可视化演示，所有数值未经数据源独立核实，不构成任何投资建议。<br><!--pnid:9d6EomaiMZ0SL2Y2dtLR9u-->
+    本页宽度指标、情绪周期、题材与龙头均由数据源真实重算；回测为样本内历史模拟，仍未实现的字段已在「模块状态」中如实标注。所有内容不构成投资建议。<br><!--pnid:9d6EomaiMZ0SL2Y2dtLR9u-->
     连板博弈受 T+1、涨跌停限制与情绪退潮影响，亏损速度可能远快于预期；仓位与止损纪律优先于「认出龙头」。<br>
     <span id="footMeta"></span>
   </footer>
@@ -606,10 +606,10 @@ footer{margin-top:26px;padding-top:16px;border-top:1px solid var(--line);font-si
   /* modules */
   const md=$('#modules');
   D.modules.forEach(m=>{
-    const color = m.s==='骨架'?'blue':m.s==='演示'?'warn':m.s==='不可得'?'':'green';
+    const color = m.s==='骨架'?'blue':(m.s==='演示'||m.s==='部分实现')?'warn':m.s==='不可得'?'':'green';
     const row=el('div','mrow');
     row.innerHTML='<span class="mid">'+m.id+'</span><span class="mn">'+m.n+'</span>'+
-      '<span class="tag '+(m.s==='未实现'||m.s==='不可得'?'red':m.s==='演示'?'warn':'blue')+'" style="flex:none;width:62px;text-align:center">'+m.s+'</span>'+
+      '<span class="tag '+(m.s==='未实现'||m.s==='不可得'?'red':(m.s==='演示'||m.s==='部分实现')?'warn':'blue')+'" style="flex:none;width:62px;text-align:center">'+m.s+'</span>'+
       '<span class="md">'+m.d+'</span>';
     md.appendChild(row);
   });
