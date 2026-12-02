@@ -7,7 +7,8 @@ fetch_daily.py — GitHub Actions 每日抓取入口（CI 专用，本地也能�
   1. 自动判断周末/非交易日，跳过时 exit 0（不让 workflow 变红）
   2. 对结果做合理性校验，脏数据一律拒绝写入（exit 1）
   3. 写入 meta.updateMode='github-daily'，前端据此显示「每日更新」而不是「离线」
-  4. 只重算池数据能直接给出的字段；题材/角色/带动性/分歧/中军/回测仍标注未实现
+  4. 重算池数据能直接给出的字段 + 题材/龙头/连板梯队（focus.py 真实聚合）；
+     分歧打分、中军独立管线、L2、次日计划、回测仍标注未实现
 
 用法：
   python fetch_daily.py                 # 抓今天（北京时间）
@@ -149,6 +150,12 @@ def main() -> int:
     pr_txt = "—" if m["promote_rate"] is None else f"{m['promote_rate']:.2%}"
     print(f"\n[OK] 涨停 {m['n_zt']}（原始 {m['raw_zt_rows']} 行）｜跌停 {m['n_dt']}｜炸板 {m['n_zb']}"
           f"｜炸板率 {fr_txt}｜晋级率 {pr_txt}｜最高板 {m['max_board']}")
+    if m.get("focusOk") and m["themes"] and m["roles"]:
+        t0, r0 = m["themes"][0], m["roles"][0]
+        print(f"[OK] 题材 {len(m['themes'])} 个方向｜最热「{t0['name']}」{t0['zt']} 家 {t0['trend']}"
+              f"｜龙头 {len(m['roles'])} 只｜空间龙 {r0['name']} {r0['boards']}（{r0['verdict']}）")
+    else:
+        print(f"[warn] 题材/龙头未生成：{m.get('focusReason') or '未知原因'}")
 
     if a.check_only:
         print("\n[OK] --check-only：接口连通，未写文件。")
@@ -160,7 +167,7 @@ def main() -> int:
 
     # CI 特有条目
     # 关键：本机算好的 quant 区块（M1/M3/M5/A-B-C-R）随 data.js 一起提交，
-    # CI 只更新「当日四池宽度指标」，绝不覆盖或否认量化结果。
+    # CI 只更新「当日四池宽度指标 + 题材/龙头」，绝不覆盖或否认量化结果。
     has_quant = isinstance(d.get("quant"), dict) and d["quant"].get("m1", {}).get("ok")
     quant_asof = (d.get("quant", {}).get("generatedAt") or "未知") if has_quant else None
 
@@ -168,26 +175,29 @@ def main() -> int:
     d["meta"]["verified"] = True
     d["meta"]["asOf"] = f"{date[:4]}-{date[4:6]}-{date[6:]}"
     d["meta"]["generatedAt"] = now_cn().strftime("%Y-%m-%d %H:%M")
+    focus_ok = bool(m.get("focusOk"))
     if has_quant:
-        d["meta"]["statusLabel"] = "GitHub 日更 + 本机量化已接入"
-        d["meta"]["dataSource"] = "当日四池：GitHub Actions / 量化模块：本机 SQLite 日线"
+        d["meta"]["statusLabel"] = "GitHub 日更 + 题材/龙头 + 本机量化已接入"
+        d["meta"]["dataSource"] = "四池/题材/龙头：GitHub Actions 东财涨停池 / 情绪周期：本机 SQLite 日线 M1"
         d["meta"]["note"] = (
             f"{date} 的涨停/跌停/炸板/晋级率由 GitHub Actions 收盘后重算；"
-            f"M1/M3/M5 与 A/B/C/R 回测来自本机 {quant_asof} 的量化计算（见「量化与回测」页），"
-            "CI 不重算也不覆盖，其 asOf 可能早于当日；题材/中军/L2/次日计划仍为演示结构。"
+            + ("题材、龙头、连板梯队已由涨停池按所属行业与连板数真实聚合，每日随 CI 更新；"
+               if focus_ok else "题材/龙头本轮未生成，保留上一次结果；")
+            + f"M1/M3/M5 与 A/B/C/R 回测来自本机 {quant_asof} 的量化计算（见「量化与回测」页），"
+            "CI 不重算也不覆盖，其 asOf 可能早于当日。"
+            "口径边界：题材是行业方向、非概念成分映射；L2 竞价、中军独立管线、分歧打分与次日计划仍未实现，保留演示标注。"
         )
     else:
-        d["meta"]["statusLabel"] = "GitHub Actions · 每日重算（部分字段）"
+        d["meta"]["statusLabel"] = "GitHub Actions · 每日重算（含题材/龙头）"
         d["meta"]["dataSource"] = "akshare 东财池 · GitHub Actions 每日抓取"
         d["meta"]["note"] = (
             f"{date} 的涨停/跌停/炸板/昨日涨停池由 GitHub Actions 每日收盘后重算；"
-            "题材、角色、带动性、分歧打分、中军、次日计划、回测尚未在本机计算，为静态结构。"
+            + ("题材、龙头、连板梯队已由涨停池真实聚合；" if focus_ok else "题材/龙头本轮未生成；")
+            + "分歧打分、中军独立管线、L2、次日计划、回测仍为演示结构。"
         )
 
-    # 文案里保留「谁算的」，避免以后分不清是本地还是 CI
-    for item in d["cycle"]["metrics"]:
-        if "refresh.py" in (item.get("note") or ""):
-            item["note"] = item["note"].replace("refresh.py", "GitHub Actions")
+    # 来源统一由 meta.dataSource / meta.note 标注；不再逐条改写 metrics[].note，
+    # 避免每日刷新叠加前缀（refresh.merge 已做清重）。
 
     # 次日计划：明确标注未自动生成（不伪造）
     if isinstance(d.get("decisionPlan"), dict):
