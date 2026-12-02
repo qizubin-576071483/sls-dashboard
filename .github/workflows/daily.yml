@@ -1,0 +1,118 @@
+name: 每日情绪快照
+
+# 两个触发入口：
+#   1) 定时：北京时间 15:35（主）与 16:15（兜底）。GitHub 的 cron 会延迟 5–30 分钟，属正常。
+#   2) 手动：仓库 Actions 页 → Run workflow，可指定日期，用于首次验证与补数。
+#
+# 失败时的行为：
+#   · 脚本 exit 1 → 本 job 变红，data.js 不被修改、不提交
+#   · 页面继续显示上一次成功的快照，不会出现空白或 0 家涨停
+
+on:
+  schedule:
+    - cron: "35 7 * * 1-5"    # UTC 07:35 = 北京 15:35
+    - cron: "15 8 * * 1-5"    # UTC 08:15 = 北京 16:15（兜底；已更新过会自动跳过）
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "交易日 YYYYMMDD（留空=今天）"
+        required: false
+        default: ""
+      force:
+        description: "周末也抓（仅调试用）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-snapshot
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: 安装依赖（锁定版本，避免接口改名）
+        run: |
+          python -m pip install --upgrade pip
+          pip install -q "akshare==1.20.73" "pandas==3.1.2" "requests==2.34.2"
+
+      - name: 量化结果完整性检查（本机产物，CI 只保留不重算）
+        run: |
+          python - <<'PY'
+          import json, pathlib, sys
+          p = pathlib.Path("data.js")
+          if not p.exists():
+              print("[FAIL] data.js 缺失"); sys.exit(1)
+          d = json.loads(p.read_text(encoding="utf-8").split("window.DASH_DATA =", 1)[1].strip().rstrip(";"))
+          q = d.get("quant")
+          if isinstance(q, dict) and q.get("m1", {}).get("ok"):
+              c = q.get("coverage", {})
+              print(f"[OK] quant 区块存在｜M1 score={q['m1']['cycle_score']}｜覆盖 {c.get('nStocks')} 只 / {c.get('nDays')} 日")
+              bt = q.get("backtest", {}) or {}
+              rc = bt.get("randomControl", {}) or {}
+              if rc.get("nValid"):
+                  at = rc.get("attribution", {}) or {}
+                  print(f"[OK] A/B/C/R 回测完整｜随机对照 {rc['nValid']} 组｜C−R 收益 {at.get('C_minus_R_selection')}")
+              else:
+                  print("[warn] 未见随机对照组 R（请在本机重跑 quant_backtest.py）")
+              print("[i] CI 不重算量化模块，仅保留本机结果；其 asOf 可能早于当日")
+          else:
+              print("[warn] 未见已计算的 quant 区块（本机尚未跑 pipeline.py）；页面将如实标注")
+          PY
+
+      - name: 抓取并重算（失败不写文件）
+        env:
+          TZ: Asia/Shanghai
+        run: |
+          ARGS=""
+          if [ -n "${{ github.event.inputs.date }}" ]; then
+            ARGS="$ARGS --date ${{ github.event.inputs.date }}"
+          fi
+          if [ "${{ github.event.inputs.force }}" = "true" ]; then
+            ARGS="$ARGS --force"
+          fi
+          echo "运行参数：${ARGS:-（默认今天）}"
+          python fetch_daily.py $ARGS
+
+      - name: 检查变更
+        id: diff
+        run: |
+          if git diff --quiet -- data.js; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "data.js 无变化（数据相同，或本轮被跳过）"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            git --no-pager diff --stat -- data.js
+          fi
+
+      - name: 提交并推送
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.js
+          git commit -m "data: $(TZ=Asia/Shanghai date +%F) 情绪快照"
+          git push
+
+      - name: 汇总
+        if: always()
+        run: |
+          echo "### 每日快照结果" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 目标日期：${{ github.event.inputs.date || '（今天）' }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- data.js 变更：${{ steps.diff.outputs.changed || '未执行' }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 若 job 变红且日志含 403 / 验证码 / RemoteDisconnected，通常是出口 IP 被东财限流。" >> "$GITHUB_STEP_SUMMARY"
