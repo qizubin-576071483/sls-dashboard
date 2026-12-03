@@ -6,8 +6,11 @@ server.py — 看板本地服务：后台定时刷新 + 前端自动更新
 分层说明（不夸大）：
   · 能做到：页面打开自动取最新快照、盘中定时轮询（默认 60s）、失败自动降级
   · 做不到：逐笔/竞价/封单变化的真实时（需 L2 付费行情）
-  · 沙箱已验证 eastmoney.com 域名被 SSL 拦截，因此「真实数据拉取」
-    只能在能访问东财的本机运行；本脚本用 --mock 模式验证「刷新链路」。
+  · 也不重算：M1 情绪周期（本机 SQLite 上次结果）、A/B/C/R 回测
+  · 本服务只在内存中维护快照，不写 data.js、不推 GitHub；
+    远端日更由 GitHub Actions 每交易日 15:35 负责，两者互不覆盖。
+  · 2026-12-02 实测：本机与 GitHub Actions 出口均可连通东财四池；
+    旧说明「沙箱 SSL 拦截 eastmoney.com」已失效。--mock 仍可验证刷新链路。
 
 用法：
   python server.py --mock --interval 3     # 模拟数据，验证自动刷新链路（本地实测可用）
@@ -94,14 +97,15 @@ class Hub:
             raise RuntimeError("接口返回空数据（非交易日 / 尚未收盘 / 池未更新），保留上次快照")
         d = copy.deepcopy(self.template)
         merge(d, m, self.date)
-        d["meta"]["dataSource"] = "akshare 东财池 · 本地定时轮询"
-        d["meta"]["note"] = (f"{self.date} 市场指标已从本地数据源重算；"
-                             "题材 / 角色 / 带动性 / 分歧打分 / 中军 / 回测仍为演示结构。")
-        d["meta"]["statusLabel"] = "本地数据源已接入（部分字段）"
         d["meta"]["verified"] = True
         d["meta"]["live"] = True
         d["meta"]["mock"] = False
         d["meta"]["generatedAt"] = now_str()
+        d["meta"]["note"] = (d["meta"].get("note") or "") + (
+            f" 【本地实时】{self.date} 四池宽度与题材/龙头由本机盘中轮询重算；"
+            "M1 情绪周期与 A/B/C/R 回测为本机 SQLite 上次量化结果，不随盘中刷新；"
+            "本服务仅在内存维护快照，不写 data.js、不推 GitHub。"
+        )
         return d
 
     def _stamp_mock(self, d: dict) -> None:
