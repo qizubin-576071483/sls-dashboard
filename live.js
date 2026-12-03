@@ -60,7 +60,7 @@
   var note = document.createElement('div');
   note.className = 'livenote';
   note.id = 'lvNote';
-  note.textContent = '自动刷新只覆盖「能从池数据重算」的市场指标；题材 / 角色 / 带动性 / 分歧打分仍为演示结构。';
+  note.textContent = '自动刷新：四池宽度与题材/龙头由本机盘中轮询重算；M1 情绪周期与回测为本机上次量化结果，不随盘中刷新；前端只回写市场指标卡，题材/龙头卡片不随轮询变动。';
   if (bar.parentNode) bar.parentNode.insertBefore(note, bar.nextSibling);
 
   var $ = function (s) { return document.querySelector(s); };
@@ -175,8 +175,8 @@
     if (b1) { b1.textContent = '每日自动'; b1.disabled = true; }
     var b2 = $('#lvToggle');
     if (b2) { b2.textContent = '—'; b2.disabled = true; }
-    note.textContent = '每日快照：市场指标由 GitHub Actions 每个交易日收盘后重算；'
-      + '题材 / 角色 / 带动性 / 分歧打分 / 次日计划仍为静态结构，未自动生成。';
+    note.textContent = '每日快照：四池宽度、题材、龙头由 GitHub Actions 每交易日收盘后重算；'
+      + 'M1 情绪周期与回测为本机量化结果；次日计划观察池仍为人工样板。';
   }
   setInterval(tickCountdown, 1000);
 
